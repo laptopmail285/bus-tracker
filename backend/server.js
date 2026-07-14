@@ -228,6 +228,45 @@ mongoose
   .then(() => console.log('MongoDB connected successfully.'))
   .catch((err) => console.error('MongoDB connection error:', err));
 
+// --- Auto-end trips with no GPS signal ---
+// If a driver starts a trip but the phone never sends a location (bad GPS
+// permission, closed tab, phone died, etc.), the trip would otherwise sit
+// "active" forever - showing as a live bus to passengers even though it
+// isn't moving. This sweep runs every minute and force-ends any trip that
+// has gone 5+ minutes without a location update since it started.
+const STALE_TRIP_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
+const STALE_TRIP_CHECK_INTERVAL_MS = 60 * 1000; // check every 1 minute
+
+async function endStaleTrips() {
+  try {
+    const cutoff = new Date(Date.now() - STALE_TRIP_TIMEOUT_MS);
+
+    // A trip is stale if it's still active and either:
+    // - it has never sent a location and was started before the cutoff, or
+    // - its last location update is older than the cutoff
+    const staleTrips = await Trip.find({
+      status: 'active',
+      $or: [
+        { lastUpdate: null, startedAt: { $lt: cutoff } },
+        { lastUpdate: { $lt: cutoff } }
+      ]
+    });
+
+    for (const trip of staleTrips) {
+      trip.status = 'ended';
+      trip.endedAt = new Date();
+      await trip.save();
+
+      io.to(`trip-${trip._id}`).emit('trip-ended', { tripId: String(trip._id), reason: 'no-gps-signal' });
+      console.log(`Auto-ended trip ${trip._id} - no GPS update for 5+ minutes.`);
+    }
+  } catch (err) {
+    console.error('Stale trip check error:', err);
+  }
+}
+
+setInterval(endStaleTrips, STALE_TRIP_CHECK_INTERVAL_MS);
+
 // --- Start server ---
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {

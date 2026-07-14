@@ -14,6 +14,7 @@ export default function PassengerTrack() {
   const [connectionStatus, setConnectionStatus] = useState('connecting'); // connecting | live | offline | ended
   const [lastUpdateAt, setLastUpdateAt] = useState(null);
   const [error, setError] = useState('');
+  const [endedReason, setEndedReason] = useState('');
 
   // Load the trip + its route once on mount
   useEffect(() => {
@@ -53,6 +54,7 @@ export default function PassengerTrack() {
     function onTripEnded(data) {
       if (data.tripId !== tripId) return;
       setConnectionStatus('ended');
+      setEndedReason(data.reason || '');
     }
 
     socket.on('location-update', onLocationUpdate);
@@ -98,7 +100,9 @@ export default function PassengerTrack() {
 
       {connectionStatus === 'ended' && (
         <div className="bg-gray-100 border-b border-gray-200 text-gray-700 text-sm px-6 py-3 font-medium">
-          This trip has ended.
+          {endedReason === 'no-gps-signal'
+            ? 'This trip was automatically ended — the bus stopped sending its location.'
+            : 'This trip has ended.'}
         </div>
       )}
 

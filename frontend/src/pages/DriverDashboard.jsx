@@ -51,6 +51,30 @@ export default function DriverDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // If the server auto-ends this trip (e.g. no GPS update for 5 minutes),
+  // clear the "live" UI here too instead of leaving it stuck on "Broadcasting".
+  useEffect(() => {
+    if (!activeTrip) return;
+
+    const socket = getSocket();
+    function onTripEnded(data) {
+      if (data.tripId !== activeTrip._id) return;
+      if (intervalRef.current) clearInterval(intervalRef.current);
+      intervalRef.current = null;
+      setActiveTrip(null);
+      setGpsStatus('idle');
+      setLastSentAt(null);
+      setError(
+        data.reason === 'no-gps-signal'
+          ? 'Trip auto-ended — no GPS location was received for 5 minutes. Check location permission and start again.'
+          : 'This trip was ended.'
+      );
+    }
+
+    socket.on('trip-ended', onTripEnded);
+    return () => socket.off('trip-ended', onTripEnded);
+  }, [activeTrip]);
+
   function sendOnePosition(tripId) {
     if (!navigator.geolocation) {
       setGpsStatus('error');
