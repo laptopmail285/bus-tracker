@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { getSocket } from '../services/socket';
+import { describeGeolocationError } from '../services/geo';
 
 const BROADCAST_INTERVAL_MS = 30000; // 30 seconds, matches the plan
 
@@ -58,7 +59,7 @@ export default function DriverDashboard() {
       (err) => {
         console.error('Geolocation error:', err);
         setGpsStatus('error');
-        setError('Could not get GPS location. Make sure location permission is allowed.');
+        setError(describeGeolocationError(err));
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );

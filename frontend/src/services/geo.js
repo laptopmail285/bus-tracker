@@ -38,3 +38,22 @@ export function findNextStop(stops, lat, lng) {
   const nextIdx = Math.min(closestIdx + 1, stops.length - 1);
   return stops[nextIdx];
 }
+
+// Turns a browser GeolocationPositionError into a specific, actionable message.
+// The generic "Could not get GPS location" message hides what's actually wrong -
+// this tells the person exactly which of the 3 real causes it is.
+export function describeGeolocationError(err) {
+  if (!err || typeof err.code === 'undefined') {
+    return 'Could not get GPS location. Make sure location permission is allowed.';
+  }
+  switch (err.code) {
+    case 1: // PERMISSION_DENIED
+      return 'Location permission is blocked for this site. Check your phone\'s Location/GPS is turned on, and in your browser tap the lock/info icon in the address bar → Permissions → Location → set to "Allow", then reload the page.';
+    case 2: // POSITION_UNAVAILABLE
+      return 'Your phone could not determine its location. Make sure Location/GPS is turned on in your phone settings, and that you have a clear view of the sky if indoors.';
+    case 3: // TIMEOUT
+      return 'Getting your location took too long. Try again - it usually works better outdoors or near a window.';
+    default:
+      return 'Could not get GPS location. Make sure location permission is allowed.';
+  }
+}

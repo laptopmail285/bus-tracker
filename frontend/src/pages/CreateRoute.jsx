@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../services/api';
+import { describeGeolocationError } from '../services/geo';
 
 export default function CreateRoute() {
   const navigate = useNavigate();
@@ -44,8 +45,8 @@ export default function CreateRoute() {
         addStop(position.coords.latitude, position.coords.longitude);
         setLocating(false);
       },
-      () => {
-        setError('Could not get GPS location. Make sure location permission is allowed.');
+      (err) => {
+        setError(describeGeolocationError(err));
         setLocating(false);
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
