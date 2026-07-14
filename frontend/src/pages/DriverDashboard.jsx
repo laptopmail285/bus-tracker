@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { getSocket } from '../services/socket';
 
@@ -127,6 +127,13 @@ export default function DriverDashboard() {
 
         {!activeTrip ? (
           <div className="bg-white rounded-xl shadow p-5">
+            <Link
+              to="/driver/create-route"
+              className="block w-full text-center bg-white border-2 border-brand text-brand font-semibold py-3 rounded-lg hover:bg-blue-50 transition mb-4"
+            >
+              ➕ Create New Route
+            </Link>
+
             <label className="block text-sm font-medium text-gray-700 mb-2">Select Your Route</label>
             <select
               value={selectedRouteId}
@@ -138,6 +145,10 @@ export default function DriverDashboard() {
                 <option key={r._id} value={r._id}>{r.routeCode} — {r.name}</option>
               ))}
             </select>
+
+            <p className="text-xs text-gray-400 mb-4">
+              Debug: selected route ID = <strong>{selectedRouteId || '(none selected yet)'}</strong> · routes loaded = <strong>{routes.length}</strong> · backend = <strong>{import.meta.env.VITE_BACKEND_URL || '(not set)'}</strong>
+            </p>
 
             <button
               onClick={handleStartTrip}
