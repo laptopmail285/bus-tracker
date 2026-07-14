@@ -1,9 +1,10 @@
 import { BACKEND_URL } from './config';
 
 async function request(path, options = {}) {
+  const { headers: customHeaders, ...restOptions } = options;
   const res = await fetch(`${BACKEND_URL}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options,
+    ...restOptions,
+    headers: { 'Content-Type': 'application/json', ...(customHeaders || {}) },
   });
 
   let data;
@@ -31,6 +32,13 @@ export const api = {
   getRoutes: () => request('/api/routes'),
 
   getRoute: (id) => request(`/api/routes/${id}`),
+
+  createRoute: (token, name, stops) =>
+    request('/api/routes', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ name, stops }),
+    }),
 
   getActiveTrips: (routeId) =>
     request(`/api/trips/active${routeId ? `?routeId=${routeId}` : ''}`),

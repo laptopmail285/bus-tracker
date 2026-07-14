@@ -35,10 +35,6 @@ router.get('/:id', async (req, res) => {
 // POST /api/trips/start (driver only)
 router.post('/start', verifyToken, async (req, res) => {
   try {
-    console.log('--- /api/trips/start called ---');
-    console.log('req.body:', req.body);
-    console.log('req.driver:', req.driver);
-
     const { routeId } = req.body;
     if (!routeId) return res.status(400).json({ error: 'routeId is required.' });
 

@@ -146,10 +146,6 @@ export default function DriverDashboard() {
               ))}
             </select>
 
-            <p className="text-xs text-gray-400 mb-4">
-              Debug: selected route ID = <strong>{selectedRouteId || '(none selected yet)'}</strong> · routes loaded = <strong>{routes.length}</strong> · backend = <strong>{import.meta.env.VITE_BACKEND_URL || '(not set)'}</strong>
-            </p>
-
             <button
               onClick={handleStartTrip}
               className="w-full bg-green-600 text-white font-semibold py-3 rounded-lg hover:bg-green-700 transition"
