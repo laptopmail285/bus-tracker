@@ -39,6 +39,41 @@ export function findNextStop(stops, lat, lng) {
   return stops[nextIdx];
 }
 
+// Works out how far along the route the bus currently is, for drawing a
+// "where is my bus" stop-by-stop track.
+// Returns:
+//   passedIndex - index of the last stop the bus has reached/passed
+//   nextIndex   - index of the stop the bus is heading to
+//   ratio       - 0..1 progress of the bus between passedIndex and nextIndex
+export function getRouteProgress(stops, lat, lng) {
+  if (!stops || stops.length === 0) return null;
+
+  let closestIdx = 0;
+  let closestDist = Infinity;
+  stops.forEach((stop, idx) => {
+    const d = haversineDistanceKm(lat, lng, stop.lat, stop.lng);
+    if (d < closestDist) {
+      closestDist = d;
+      closestIdx = idx;
+    }
+  });
+
+  const nextIdx = Math.min(closestIdx + 1, stops.length - 1);
+
+  if (nextIdx === closestIdx) {
+    // Bus is at (or past) the final stop
+    return { passedIndex: closestIdx, nextIndex: nextIdx, ratio: 1 };
+  }
+
+  const passed = stops[closestIdx];
+  const next = stops[nextIdx];
+  const legDistance = haversineDistanceKm(passed.lat, passed.lng, next.lat, next.lng);
+  const distFromPassed = haversineDistanceKm(passed.lat, passed.lng, lat, lng);
+  const ratio = legDistance > 0 ? Math.min(Math.max(distFromPassed / legDistance, 0), 1) : 0;
+
+  return { passedIndex: closestIdx, nextIndex: nextIdx, ratio };
+}
+
 // Turns a browser GeolocationPositionError into a specific, actionable message.
 // The generic "Could not get GPS location" message hides what's actually wrong -
 // this tells the person exactly which of the 3 real causes it is.

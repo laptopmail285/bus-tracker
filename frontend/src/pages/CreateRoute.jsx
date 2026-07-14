@@ -85,6 +85,12 @@ export default function CreateRoute() {
       setSuccess(`Route "${route.routeCode}" created! Redirecting...`);
       setTimeout(() => navigate('/driver/dashboard'), 1500);
     } catch (err) {
+      if (err.code === 'SESSION_REPLACED') {
+        localStorage.removeItem('driverToken');
+        localStorage.removeItem('driverInfo');
+        navigate('/driver/login', { state: { message: err.message } });
+        return;
+      }
       setError(err.message || 'Could not save route.');
     } finally {
       setSaving(false);

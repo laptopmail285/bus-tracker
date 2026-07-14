@@ -63,6 +63,68 @@ app.get('/api/seed', async (req, res) => {
   }
 });
 
+// --- Manual trip cleanup, triggered by visiting a URL in your browser ---
+// Ended trips already auto-delete after 30 days (see models/Trip.js TTL index),
+// but this lets you reclaim space immediately instead of waiting.
+// Visit: https://YOUR-BACKEND-URL/api/admin/cleanup-trips?secret=YOUR_SEED_SECRET
+// Optional: &olderThanDays=7 to use a shorter cutoff than the 30-day default.
+app.get('/api/admin/cleanup-trips', async (req, res) => {
+  try {
+    if (!process.env.SEED_SECRET) {
+      return res.status(500).json({ error: 'SEED_SECRET is not set on the server. Add it to your environment variables first.' });
+    }
+    if (req.query.secret !== process.env.SEED_SECRET) {
+      return res.status(403).json({ error: 'Wrong secret.' });
+    }
+
+    const olderThanDays = Number(req.query.olderThanDays) > 0 ? Number(req.query.olderThanDays) : 30;
+    const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000);
+
+    const result = await Trip.deleteMany({ status: 'ended', endedAt: { $lt: cutoff } });
+    res.json({
+      status: 'ok',
+      message: `Deleted ${result.deletedCount} ended trip(s) older than ${olderThanDays} day(s).`,
+      deletedCount: result.deletedCount
+    });
+  } catch (err) {
+    console.error('Cleanup trips error:', err);
+    res.status(500).json({ error: 'Cleanup failed. Check server logs.' });
+  }
+});
+
+// --- Live storage stats, so you can check usage without opening Atlas ---
+// Visit: https://YOUR-BACKEND-URL/api/admin/db-stats?secret=YOUR_SEED_SECRET
+app.get('/api/admin/db-stats', async (req, res) => {
+  try {
+    if (!process.env.SEED_SECRET) {
+      return res.status(500).json({ error: 'SEED_SECRET is not set on the server. Add it to your environment variables first.' });
+    }
+    if (req.query.secret !== process.env.SEED_SECRET) {
+      return res.status(403).json({ error: 'Wrong secret.' });
+    }
+
+    const stats = await mongoose.connection.db.stats();
+    const [tripCount, endedTripCount, gpsLogCount] = await Promise.all([
+      Trip.countDocuments({}),
+      Trip.countDocuments({ status: 'ended' }),
+      GpsLog.countDocuments({})
+    ]);
+
+    res.json({
+      status: 'ok',
+      freeTierLimitMB: 512,
+      dataSizeMB: Number((stats.dataSize / 1024 / 1024).toFixed(2)),
+      storageSizeMB: Number((stats.storageSize / 1024 / 1024).toFixed(2)),
+      indexSizeMB: Number((stats.indexSize / 1024 / 1024).toFixed(2)),
+      percentOfFreeTierUsed: Number(((stats.dataSize / (512 * 1024 * 1024)) * 100).toFixed(1)),
+      collections: { trips: tripCount, endedTrips: endedTripCount, gpsLogPoints: gpsLogCount }
+    });
+  } catch (err) {
+    console.error('DB stats error:', err);
+    res.status(500).json({ error: 'Could not fetch DB stats. Check server logs.' });
+  }
+});
+
 // --- Routes ---
 app.use('/api/auth', authRoutes);
 app.use('/api/routes', routeRoutes);

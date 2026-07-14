@@ -37,13 +37,35 @@ async function runSeed() {
     ]
   });
 
+  const route4 = await Route.create({
+    name: 'Balasore - Chandaneswar',
+    routeCode: 'R06',
+    stops: [
+      { name: 'Balasore Bus Stand', lat: 21.4942, lng: 86.9317, order: 0 },
+      { name: 'Baliapal', lat: 21.6522, lng: 87.1275, order: 1 },
+      { name: 'Jaleswar', lat: 21.8039, lng: 87.2270, order: 2 },
+      { name: 'Chandaneswar', lat: 21.6289, lng: 87.4576, order: 3 }
+    ]
+  });
+
+  const route5 = await Route.create({
+    name: 'Balasore - Balipal',
+    routeCode: 'R07',
+    stops: [
+      { name: 'Balasore Bus Stand', lat: 21.4942, lng: 86.9317, order: 0 },
+      { name: 'Baliapal', lat: 21.6522, lng: 87.1275, order: 1 }
+    ]
+  });
+
   // Password for ALL test drivers below is: test1234
   const passwordHash = await bcrypt.hash('test1234', 10);
 
   const drivers = [
     { name: 'Driver One', phone: '9000000001', busId: 'BUS-01' },
     { name: 'Driver Two', phone: '9000000002', busId: 'BUS-02' },
-    { name: 'Driver Three', phone: '9000000003', busId: 'BUS-03' }
+    { name: 'Driver Three', phone: '9000000003', busId: 'BUS-03' },
+    { name: 'Driver Four', phone: '9000000004', busId: 'BUS-04' },
+    { name: 'Driver Five', phone: '9000000005', busId: 'BUS-05' }
   ];
 
   for (const d of drivers) {
@@ -51,7 +73,7 @@ async function runSeed() {
   }
 
   return {
-    routes: [route1.routeCode, route2.routeCode, route3.routeCode],
+    routes: [route1.routeCode, route2.routeCode, route3.routeCode, route4.routeCode, route5.routeCode],
     drivers: drivers.map((d) => d.phone)
   };
 }

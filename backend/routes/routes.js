@@ -1,5 +1,6 @@
 const express = require('express');
 const Route = require('../models/Route');
+const Trip = require('../models/Trip');
 const verifyToken = require('../middleware/verifyToken');
 
 const router = express.Router();
@@ -68,6 +69,28 @@ router.post('/', verifyToken, async (req, res) => {
   } catch (err) {
     console.error('Create route error:', err);
     res.status(500).json({ error: 'Could not create route.' });
+  }
+});
+
+// DELETE /api/routes/:id - remove a route (driver only, logged in)
+// This is a soft delete (active: false) so past trips on this route still
+// show up correctly in trip history - it just disappears from the picker.
+router.delete('/:id', verifyToken, async (req, res) => {
+  try {
+    const route = await Route.findById(req.params.id);
+    if (!route) return res.status(404).json({ error: 'Route not found.' });
+
+    const activeTrip = await Trip.findOne({ routeId: route._id, status: 'active' });
+    if (activeTrip) {
+      return res.status(400).json({ error: 'A bus is currently on a live trip for this route. End that trip before deleting.' });
+    }
+
+    route.active = false;
+    await route.save();
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Delete route error:', err);
+    res.status(500).json({ error: 'Could not delete route.' });
   }
 });
 

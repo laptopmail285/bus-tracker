@@ -15,9 +15,22 @@ export default function DriverDashboard() {
   const [gpsStatus, setGpsStatus] = useState('idle'); // idle | broadcasting | error
   const [lastSentAt, setLastSentAt] = useState(null);
   const [error, setError] = useState('');
+  const [showManageRoutes, setShowManageRoutes] = useState(false);
+  const [deletingRouteId, setDeletingRouteId] = useState('');
+  const [routesLoading, setRoutesLoading] = useState(true);
   const intervalRef = useRef(null);
 
   const token = localStorage.getItem('driverToken');
+
+  function handleSessionReplaced(err) {
+    if (err && err.code === 'SESSION_REPLACED') {
+      localStorage.removeItem('driverToken');
+      localStorage.removeItem('driverInfo');
+      navigate('/driver/login', { state: { message: err.message } });
+      return true;
+    }
+    return false;
+  }
 
   useEffect(() => {
     if (!token) {
@@ -29,7 +42,8 @@ export default function DriverDashboard() {
     api
       .getRoutes()
       .then(setRoutes)
-      .catch((err) => setError(err.message));
+      .catch((err) => setError(err.message))
+      .finally(() => setRoutesLoading(false));
 
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
@@ -82,6 +96,7 @@ export default function DriverDashboard() {
       sendOnePosition(trip._id);
       intervalRef.current = setInterval(() => sendOnePosition(trip._id), BROADCAST_INTERVAL_MS);
     } catch (err) {
+      if (handleSessionReplaced(err)) return;
       setError(err.message);
     }
   }
@@ -93,6 +108,7 @@ export default function DriverDashboard() {
       const socket = getSocket();
       socket.emit('driver-end-trip', activeTrip._id);
     } catch (err) {
+      if (handleSessionReplaced(err)) return;
       setError(err.message);
     } finally {
       if (intervalRef.current) clearInterval(intervalRef.current);
@@ -104,9 +120,30 @@ export default function DriverDashboard() {
   }
 
   function handleLogout() {
+    if (token) {
+      api.driverLogout(token).catch(() => {}); // best-effort - clear locally regardless
+    }
     localStorage.removeItem('driverToken');
     localStorage.removeItem('driverInfo');
     navigate('/');
+  }
+
+  async function handleDeleteRoute(route) {
+    const confirmed = window.confirm(`Delete route "${route.routeCode} — ${route.name}"? This cannot be undone.`);
+    if (!confirmed) return;
+
+    setError('');
+    setDeletingRouteId(route._id);
+    try {
+      await api.deleteRoute(token, route._id);
+      setRoutes((prev) => prev.filter((r) => r._id !== route._id));
+      if (selectedRouteId === route._id) setSelectedRouteId('');
+    } catch (err) {
+      if (handleSessionReplaced(err)) return;
+      setError(err.message);
+    } finally {
+      setDeletingRouteId('');
+    }
   }
 
   return (
@@ -127,6 +164,9 @@ export default function DriverDashboard() {
         )}
 
         {!activeTrip ? (
+          routesLoading ? (
+            <DashboardSkeleton />
+          ) : (
           <div className="bg-white rounded-xl shadow p-5">
             <Link
               to="/driver/create-route"
@@ -153,7 +193,41 @@ export default function DriverDashboard() {
             >
               ▶ Start Trip
             </button>
+
+            <button
+              onClick={() => setShowManageRoutes((v) => !v)}
+              className="w-full text-center text-sm text-gray-500 mt-4 py-2"
+            >
+              {showManageRoutes ? '▲ Hide route management' : '▼ Manage routes'}
+            </button>
+
+            {showManageRoutes && (
+              <div className="mt-2 border-t border-gray-100 pt-3 space-y-2">
+                {routes.length === 0 && (
+                  <p className="text-sm text-gray-400 text-center py-2">No routes yet.</p>
+                )}
+                {routes.map((r) => (
+                  <div
+                    key={r._id}
+                    className="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-gray-800 truncate">{r.routeCode} — {r.name}</p>
+                      <p className="text-xs text-gray-400">{r.stops.length} stops</p>
+                    </div>
+                    <button
+                      onClick={() => handleDeleteRoute(r)}
+                      disabled={deletingRouteId === r._id}
+                      className="text-red-600 text-xs font-semibold px-3 py-1.5 rounded-md hover:bg-red-50 disabled:opacity-50 flex-shrink-0"
+                    >
+                      {deletingRouteId === r._id ? 'Deleting...' : '🗑 Delete'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
+          )
         ) : (
           <div className="bg-white rounded-xl shadow p-5">
             <div className="flex items-center gap-2 mb-4">
@@ -189,6 +263,21 @@ export default function DriverDashboard() {
           Keep this page open and your screen on while driving the trip.
         </p>
       </div>
+    </div>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <div className="bg-white rounded-xl shadow p-5 animate-pulse">
+      <div className="h-12 w-full bg-gray-200 rounded-lg mb-4" />
+
+      <div className="h-3 w-28 bg-gray-200 rounded mb-2" />
+      <div className="h-12 w-full bg-gray-200 rounded-lg mb-4" />
+
+      <div className="h-12 w-full bg-gray-300 rounded-lg" />
+
+      <div className="h-3 w-32 bg-gray-100 rounded mx-auto mt-4" />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { getSocket } from '../services/socket';
 import MapView from '../components/MapView';
+import StopTracker from '../components/StopTracker';
 import { haversineDistanceKm, estimateEtaMinutes, findNextStop } from '../services/geo';
 
 export default function PassengerTrack() {
@@ -109,7 +110,9 @@ export default function PassengerTrack() {
         )}
       </div>
 
-      <div className="bg-white shadow-inner px-6 py-4">
+      {route && <StopTracker stops={route.stops} busPosition={busPosition} />}
+
+      <div className="bg-white shadow-inner px-6 py-4 border-t border-gray-100">
         {nextStop ? (
           <>
             <p className="text-sm text-gray-500">Next Stop</p>

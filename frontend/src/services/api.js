@@ -16,7 +16,10 @@ async function request(path, options = {}) {
 
   if (!res.ok) {
     const message = (data && data.error) || `Request failed (${res.status})`;
-    throw new Error(message);
+    const error = new Error(message);
+    error.status = res.status;
+    error.code = data && data.code;
+    throw error;
   }
 
   return data;
@@ -29,6 +32,12 @@ export const api = {
       body: JSON.stringify({ phone, password }),
     }),
 
+  driverLogout: (token) =>
+    request('/api/auth/logout', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+
   getRoutes: () => request('/api/routes'),
 
   getRoute: (id) => request(`/api/routes/${id}`),
@@ -38,6 +47,12 @@ export const api = {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       body: JSON.stringify({ name, stops }),
+    }),
+
+  deleteRoute: (token, id) =>
+    request(`/api/routes/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
     }),
 
   getActiveTrips: (routeId) =>

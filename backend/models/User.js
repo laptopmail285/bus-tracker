@@ -7,6 +7,10 @@ const userSchema = new mongoose.Schema({
   passwordHash: { type: String, required: true },
   role: { type: String, enum: ['driver', 'admin'], default: 'driver' },
   busId: { type: String, required: true }, // e.g. "OD-05-1234" or "BUS-01"
+  // Identifies which login session is currently allowed to use this account.
+  // Every fresh login overwrites this, which is what kicks any older device
+  // out - only the token whose "sid" matches this value is accepted.
+  activeSessionId: { type: String, default: null },
   createdAt: { type: Date, default: Date.now }
 });
 
