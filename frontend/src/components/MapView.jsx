@@ -30,6 +30,30 @@ function RecenterOnBus({ position }) {
   return null;
 }
 
+// Leaflet measures its container's size once, right when it mounts. If the
+// container is inside a flex/viewport-height layout, that size can be wrong
+// at that exact instant (before the browser finishes laying everything out,
+// especially on mobile where the address bar resizes the real viewport
+// height a moment after page load). The result is a blank/grey map. Calling
+// invalidateSize() after mount, and again on resize, fixes it.
+function FixBlankMap() {
+  const map = useMap();
+  useEffect(() => {
+    const fix = () => map.invalidateSize();
+    const t1 = setTimeout(fix, 100);
+    const t2 = setTimeout(fix, 500);
+    window.addEventListener('resize', fix);
+    window.addEventListener('orientationchange', fix);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      window.removeEventListener('resize', fix);
+      window.removeEventListener('orientationchange', fix);
+    };
+  }, [map]);
+  return null;
+}
+
 export default function MapView({ stops, busPosition }) {
   const center = busPosition
     ? [busPosition.lat, busPosition.lng]
@@ -41,6 +65,7 @@ export default function MapView({ stops, busPosition }) {
 
   return (
     <MapContainer center={center} zoom={13} scrollWheelZoom={true} style={{ width: '100%', height: '100%' }}>
+      <FixBlankMap />
       <TileLayer
         attribution='&copy; OpenStreetMap contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

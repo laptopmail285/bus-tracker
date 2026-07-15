@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { getSocket } from '../services/socket';
 import MapView from '../components/MapView';
-import StopTracker from '../components/StopTracker';
+import RouteTrack from '../components/RouteTrack';
 import { haversineDistanceKm, estimateEtaMinutes, findNextStop } from '../services/geo';
 
 export default function PassengerTrack() {
@@ -14,7 +14,6 @@ export default function PassengerTrack() {
   const [connectionStatus, setConnectionStatus] = useState('connecting'); // connecting | live | offline | ended
   const [lastUpdateAt, setLastUpdateAt] = useState(null);
   const [error, setError] = useState('');
-  const [endedReason, setEndedReason] = useState('');
 
   // Load the trip + its route once on mount
   useEffect(() => {
@@ -54,7 +53,6 @@ export default function PassengerTrack() {
     function onTripEnded(data) {
       if (data.tripId !== tripId) return;
       setConnectionStatus('ended');
-      setEndedReason(data.reason || '');
     }
 
     socket.on('location-update', onLocationUpdate);
@@ -100,13 +98,11 @@ export default function PassengerTrack() {
 
       {connectionStatus === 'ended' && (
         <div className="bg-gray-100 border-b border-gray-200 text-gray-700 text-sm px-6 py-3 font-medium">
-          {endedReason === 'no-gps-signal'
-            ? 'This trip was automatically ended — the bus stopped sending its location.'
-            : 'This trip has ended.'}
+          This trip has ended.
         </div>
       )}
 
-      <div className="flex-1" style={{ minHeight: '50vh' }}>
+      <div style={{ height: '260px' }}>
         {route ? (
           <MapView stops={route.stops} busPosition={busPosition} />
         ) : (
@@ -114,15 +110,13 @@ export default function PassengerTrack() {
         )}
       </div>
 
-      {route && <StopTracker stops={route.stops} busPosition={busPosition} />}
-
-      <div className="bg-white shadow-inner px-6 py-4 border-t border-gray-100">
+      <div className="bg-white px-6 py-3 border-b border-gray-100">
         {nextStop ? (
           <>
-            <p className="text-sm text-gray-500">Next Stop</p>
+            <p className="text-xs text-gray-500">Next Stop</p>
             <p className="font-semibold">{nextStop.name}</p>
             {etaMin !== null && (
-              <p className="text-sm text-gray-500 mt-1">
+              <p className="text-sm text-gray-500 mt-0.5">
                 Approx. {etaMin} min away ({distanceKm.toFixed(1)} km)
               </p>
             )}
@@ -131,7 +125,16 @@ export default function PassengerTrack() {
           <p className="text-sm text-gray-400">Waiting for bus location...</p>
         )}
         {lastUpdateAt && (
-          <p className="text-xs text-gray-400 mt-2">Last updated: {lastUpdateAt.toLocaleTimeString()}</p>
+          <p className="text-xs text-gray-400 mt-1">Last updated: {lastUpdateAt.toLocaleTimeString()}</p>
+        )}
+      </div>
+
+      <div className="flex-1 overflow-y-auto bg-white px-6 py-4">
+        <h2 className="text-sm font-semibold text-gray-700 mb-3">Route Progress</h2>
+        {route ? (
+          <RouteTrack stops={route.stops} busPosition={busPosition} />
+        ) : (
+          <p className="text-sm text-gray-400">Loading route...</p>
         )}
       </div>
     </div>

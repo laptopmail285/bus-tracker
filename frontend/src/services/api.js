@@ -16,10 +16,7 @@ async function request(path, options = {}) {
 
   if (!res.ok) {
     const message = (data && data.error) || `Request failed (${res.status})`;
-    const error = new Error(message);
-    error.status = res.status;
-    error.code = data && data.code;
-    throw error;
+    throw new Error(message);
   }
 
   return data;
@@ -30,12 +27,6 @@ export const api = {
     request('/api/auth/driver-login', {
       method: 'POST',
       body: JSON.stringify({ phone, password }),
-    }),
-
-  driverLogout: (token) =>
-    request('/api/auth/logout', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
     }),
 
   getRoutes: () => request('/api/routes'),
@@ -49,9 +40,14 @@ export const api = {
       body: JSON.stringify({ name, stops }),
     }),
 
-  deleteRoute: (token, id) =>
-    request(`/api/routes/${id}`, {
+  deleteRoute: (token, routeId) =>
+    request(`/api/routes/${routeId}`, {
       method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+
+  getMyActiveTrip: (token) =>
+    request('/api/trips/my-active', {
       headers: { Authorization: `Bearer ${token}` },
     }),
 

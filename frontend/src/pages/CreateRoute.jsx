@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { describeGeolocationError } from '../services/geo';
@@ -16,6 +16,32 @@ export default function CreateRoute() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [saving, setSaving] = useState(false);
+  const [existingRoutes, setExistingRoutes] = useState([]);
+  const [deletingId, setDeletingId] = useState(null);
+
+  useEffect(() => {
+    loadExistingRoutes();
+  }, []);
+
+  function loadExistingRoutes() {
+    api.getRoutes().then(setExistingRoutes).catch(() => {});
+  }
+
+  async function handleDeleteRoute(routeId, routeLabel) {
+    const confirmed = window.confirm(`Delete route "${routeLabel}"? This cannot be undone.`);
+    if (!confirmed) return;
+
+    setError('');
+    setDeletingId(routeId);
+    try {
+      await api.deleteRoute(token, routeId);
+      setExistingRoutes((prev) => prev.filter((r) => r._id !== routeId));
+    } catch (err) {
+      setError(err.message || 'Could not delete route.');
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   function addStop(lat, lng) {
     if (!stopName.trim()) {
@@ -85,12 +111,6 @@ export default function CreateRoute() {
       setSuccess(`Route "${route.routeCode}" created! Redirecting...`);
       setTimeout(() => navigate('/driver/dashboard'), 1500);
     } catch (err) {
-      if (err.code === 'SESSION_REPLACED') {
-        localStorage.removeItem('driverToken');
-        localStorage.removeItem('driverInfo');
-        navigate('/driver/login', { state: { message: err.message } });
-        return;
-      }
       setError(err.message || 'Could not save route.');
     } finally {
       setSaving(false);
@@ -111,6 +131,29 @@ export default function CreateRoute() {
         )}
         {success && (
           <div className="bg-green-50 border border-green-200 text-green-700 text-sm rounded-lg px-4 py-3 mb-4">{success}</div>
+        )}
+
+        {existingRoutes.length > 0 && (
+          <div className="bg-white rounded-xl shadow p-5 mb-4">
+            <h2 className="text-sm font-semibold text-gray-700 mb-3">Existing Routes</h2>
+            <div className="space-y-2">
+              {existingRoutes.map((r) => (
+                <div key={r._id} className="flex items-center justify-between border border-gray-200 rounded-lg px-4 py-2">
+                  <div>
+                    <p className="text-sm font-medium">{r.routeCode} — {r.name}</p>
+                    <p className="text-xs text-gray-400">{r.stops.length} stops</p>
+                  </div>
+                  <button
+                    onClick={() => handleDeleteRoute(r._id, `${r.routeCode} — ${r.name}`)}
+                    disabled={deletingId === r._id}
+                    className="text-red-500 text-sm font-medium disabled:opacity-50"
+                  >
+                    {deletingId === r._id ? 'Deleting...' : 'Delete'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
 
         <div className="bg-white rounded-xl shadow p-5 mb-4">

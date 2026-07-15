@@ -72,22 +72,21 @@ router.post('/', verifyToken, async (req, res) => {
   }
 });
 
-// DELETE /api/routes/:id - remove a route (driver only, logged in)
-// This is a soft delete (active: false) so past trips on this route still
-// show up correctly in trip history - it just disappears from the picker.
+// DELETE /api/routes/:id (driver only, logged in)
 router.delete('/:id', verifyToken, async (req, res) => {
   try {
     const route = await Route.findById(req.params.id);
-    if (!route) return res.status(404).json({ error: 'Route not found.' });
-
-    const activeTrip = await Trip.findOne({ routeId: route._id, status: 'active' });
-    if (activeTrip) {
-      return res.status(400).json({ error: 'A bus is currently on a live trip for this route. End that trip before deleting.' });
+    if (!route) {
+      return res.status(404).json({ error: 'Route not found.' });
     }
 
-    route.active = false;
-    await route.save();
-    res.json({ success: true });
+    const activeTripOnRoute = await Trip.findOne({ routeId: route._id, status: 'active' });
+    if (activeTripOnRoute) {
+      return res.status(400).json({ error: 'Cannot delete this route - a bus is currently on an active trip using it. End that trip first.' });
+    }
+
+    await Route.deleteOne({ _id: route._id });
+    res.json({ status: 'ok', deletedId: route._id });
   } catch (err) {
     console.error('Delete route error:', err);
     res.status(500).json({ error: 'Could not delete route.' });

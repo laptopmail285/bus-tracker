@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../services/api';
 
 export default function DriverLogin() {
@@ -8,8 +8,6 @@ export default function DriverLogin() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const location = useLocation();
-  const redirectMessage = location.state && location.state.message;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -32,12 +30,6 @@ export default function DriverLogin() {
       <div className="w-full max-w-sm">
         <Link to="/" className="text-sm text-brand mb-4 inline-block">&larr; Back</Link>
         <h1 className="text-2xl font-bold mb-6 text-brand-dark">Driver Login</h1>
-
-        {redirectMessage && (
-          <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm rounded-lg px-4 py-3 mb-4">
-            {redirectMessage}
-          </div>
-        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>

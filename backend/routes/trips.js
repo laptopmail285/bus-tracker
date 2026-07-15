@@ -20,6 +20,19 @@ router.get('/active', async (req, res) => {
   }
 });
 
+// GET /api/trips/my-active (driver only) - lets a driver recover their in-progress
+// trip after a browser back/refresh/re-login, instead of getting stuck with no way
+// to see or resume the trip they forgot to end.
+router.get('/my-active', verifyToken, async (req, res) => {
+  try {
+    const trip = await Trip.findOne({ driverId: req.driver.id, status: 'active' }).populate('routeId');
+    res.json({ trip: trip || null });
+  } catch (err) {
+    console.error('Fetch my-active trip error:', err);
+    res.status(500).json({ error: 'Could not check for an active trip.' });
+  }
+});
+
 // GET /api/trips/:id (public - passenger polls a single trip as fallback to socket)
 router.get('/:id', async (req, res) => {
   try {

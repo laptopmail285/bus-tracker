@@ -15,22 +15,10 @@ export default function DriverDashboard() {
   const [gpsStatus, setGpsStatus] = useState('idle'); // idle | broadcasting | error
   const [lastSentAt, setLastSentAt] = useState(null);
   const [error, setError] = useState('');
-  const [showManageRoutes, setShowManageRoutes] = useState(false);
-  const [deletingRouteId, setDeletingRouteId] = useState('');
-  const [routesLoading, setRoutesLoading] = useState(true);
+  const [checkingResume, setCheckingResume] = useState(true);
   const intervalRef = useRef(null);
 
   const token = localStorage.getItem('driverToken');
-
-  function handleSessionReplaced(err) {
-    if (err && err.code === 'SESSION_REPLACED') {
-      localStorage.removeItem('driverToken');
-      localStorage.removeItem('driverInfo');
-      navigate('/driver/login', { state: { message: err.message } });
-      return true;
-    }
-    return false;
-  }
 
   useEffect(() => {
     if (!token) {
@@ -42,38 +30,28 @@ export default function DriverDashboard() {
     api
       .getRoutes()
       .then(setRoutes)
+      .catch((err) => setError(err.message));
+
+    // Recover an in-progress trip if the driver navigated away, refreshed, or
+    // logged back in without tapping "End Trip" first - otherwise they'd be stuck:
+    // the backend already blocks starting a second trip, but the old UI had no way
+    // to see or resume the one still running.
+    api
+      .getMyActiveTrip(token)
+      .then(({ trip }) => {
+        if (trip && trip.status === 'active') {
+          setActiveTrip(trip);
+          resumeBroadcasting(trip._id);
+        }
+      })
       .catch((err) => setError(err.message))
-      .finally(() => setRoutesLoading(false));
+      .finally(() => setCheckingResume(false));
 
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // If the server auto-ends this trip (e.g. no GPS update for 5 minutes),
-  // clear the "live" UI here too instead of leaving it stuck on "Broadcasting".
-  useEffect(() => {
-    if (!activeTrip) return;
-
-    const socket = getSocket();
-    function onTripEnded(data) {
-      if (data.tripId !== activeTrip._id) return;
-      if (intervalRef.current) clearInterval(intervalRef.current);
-      intervalRef.current = null;
-      setActiveTrip(null);
-      setGpsStatus('idle');
-      setLastSentAt(null);
-      setError(
-        data.reason === 'no-gps-signal'
-          ? 'Trip auto-ended — no GPS location was received for 5 minutes. Check location permission and start again.'
-          : 'This trip was ended.'
-      );
-    }
-
-    socket.on('trip-ended', onTripEnded);
-    return () => socket.off('trip-ended', onTripEnded);
-  }, [activeTrip]);
 
   function sendOnePosition(tripId) {
     if (!navigator.geolocation) {
@@ -103,6 +81,17 @@ export default function DriverDashboard() {
     );
   }
 
+  // Shared by both "Start Trip" and "resume an existing trip on page load" -
+  // rejoins the socket room and restarts the 30-second broadcast loop.
+  function resumeBroadcasting(tripId) {
+    const socket = getSocket();
+    socket.emit('driver-join-trip', tripId);
+
+    if (intervalRef.current) clearInterval(intervalRef.current);
+    sendOnePosition(tripId);
+    intervalRef.current = setInterval(() => sendOnePosition(tripId), BROADCAST_INTERVAL_MS);
+  }
+
   async function handleStartTrip() {
     setError('');
     if (!selectedRouteId) {
@@ -112,15 +101,8 @@ export default function DriverDashboard() {
     try {
       const trip = await api.startTrip(token, selectedRouteId);
       setActiveTrip(trip);
-
-      const socket = getSocket();
-      socket.emit('driver-join-trip', trip._id);
-
-      // Send the first position immediately, then every 30 seconds
-      sendOnePosition(trip._id);
-      intervalRef.current = setInterval(() => sendOnePosition(trip._id), BROADCAST_INTERVAL_MS);
+      resumeBroadcasting(trip._id);
     } catch (err) {
-      if (handleSessionReplaced(err)) return;
       setError(err.message);
     }
   }
@@ -132,7 +114,6 @@ export default function DriverDashboard() {
       const socket = getSocket();
       socket.emit('driver-end-trip', activeTrip._id);
     } catch (err) {
-      if (handleSessionReplaced(err)) return;
       setError(err.message);
     } finally {
       if (intervalRef.current) clearInterval(intervalRef.current);
@@ -144,30 +125,9 @@ export default function DriverDashboard() {
   }
 
   function handleLogout() {
-    if (token) {
-      api.driverLogout(token).catch(() => {}); // best-effort - clear locally regardless
-    }
     localStorage.removeItem('driverToken');
     localStorage.removeItem('driverInfo');
     navigate('/');
-  }
-
-  async function handleDeleteRoute(route) {
-    const confirmed = window.confirm(`Delete route "${route.routeCode} — ${route.name}"? This cannot be undone.`);
-    if (!confirmed) return;
-
-    setError('');
-    setDeletingRouteId(route._id);
-    try {
-      await api.deleteRoute(token, route._id);
-      setRoutes((prev) => prev.filter((r) => r._id !== route._id));
-      if (selectedRouteId === route._id) setSelectedRouteId('');
-    } catch (err) {
-      if (handleSessionReplaced(err)) return;
-      setError(err.message);
-    } finally {
-      setDeletingRouteId('');
-    }
   }
 
   return (
@@ -187,10 +147,11 @@ export default function DriverDashboard() {
           </div>
         )}
 
-        {!activeTrip ? (
-          routesLoading ? (
-            <DashboardSkeleton />
-          ) : (
+        {checkingResume ? (
+          <div className="bg-white rounded-xl shadow p-5 text-center text-sm text-gray-400">
+            Checking for an existing trip...
+          </div>
+        ) : !activeTrip ? (
           <div className="bg-white rounded-xl shadow p-5">
             <Link
               to="/driver/create-route"
@@ -217,41 +178,7 @@ export default function DriverDashboard() {
             >
               ▶ Start Trip
             </button>
-
-            <button
-              onClick={() => setShowManageRoutes((v) => !v)}
-              className="w-full text-center text-sm text-gray-500 mt-4 py-2"
-            >
-              {showManageRoutes ? '▲ Hide route management' : '▼ Manage routes'}
-            </button>
-
-            {showManageRoutes && (
-              <div className="mt-2 border-t border-gray-100 pt-3 space-y-2">
-                {routes.length === 0 && (
-                  <p className="text-sm text-gray-400 text-center py-2">No routes yet.</p>
-                )}
-                {routes.map((r) => (
-                  <div
-                    key={r._id}
-                    className="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-gray-800 truncate">{r.routeCode} — {r.name}</p>
-                      <p className="text-xs text-gray-400">{r.stops.length} stops</p>
-                    </div>
-                    <button
-                      onClick={() => handleDeleteRoute(r)}
-                      disabled={deletingRouteId === r._id}
-                      className="text-red-600 text-xs font-semibold px-3 py-1.5 rounded-md hover:bg-red-50 disabled:opacity-50 flex-shrink-0"
-                    >
-                      {deletingRouteId === r._id ? 'Deleting...' : '🗑 Delete'}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
-          )
         ) : (
           <div className="bg-white rounded-xl shadow p-5">
             <div className="flex items-center gap-2 mb-4">
@@ -267,7 +194,11 @@ export default function DriverDashboard() {
               </span>
             </div>
 
-            <p className="text-sm text-gray-500 mb-1">Trip active on this route.</p>
+            <p className="text-sm text-gray-500 mb-1">
+              {activeTrip.routeId && activeTrip.routeId.name
+                ? `Trip active on ${activeTrip.routeId.name}.`
+                : 'Trip active on this route.'}
+            </p>
             {lastSentAt && (
               <p className="text-xs text-gray-400 mb-4">
                 Last location sent: {lastSentAt.toLocaleTimeString()}
@@ -287,21 +218,6 @@ export default function DriverDashboard() {
           Keep this page open and your screen on while driving the trip.
         </p>
       </div>
-    </div>
-  );
-}
-
-function DashboardSkeleton() {
-  return (
-    <div className="bg-white rounded-xl shadow p-5 animate-pulse">
-      <div className="h-12 w-full bg-gray-200 rounded-lg mb-4" />
-
-      <div className="h-3 w-28 bg-gray-200 rounded mb-2" />
-      <div className="h-12 w-full bg-gray-200 rounded-lg mb-4" />
-
-      <div className="h-12 w-full bg-gray-300 rounded-lg" />
-
-      <div className="h-3 w-32 bg-gray-100 rounded mx-auto mt-4" />
     </div>
   );
 }
